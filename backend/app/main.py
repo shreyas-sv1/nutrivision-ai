@@ -1,19 +1,67 @@
 import uuid
+import logging
+import threading
+import time
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 import os
+from PIL import Image
 
 from .config import settings
 from .routes import food_routes
 from .routes import bodyfat_routes
 
+logger = logging.getLogger(__name__)
+
+
+def _preload_food_classifier():
+    load_started = time.perf_counter()
+    try:
+        classifier = food_routes.get_food_classifier()
+    except Exception:
+        logger.exception(
+            "[Startup] Food model load failed elapsed_ms=%.2f",
+            (time.perf_counter() - load_started) * 1000,
+        )
+    else:
+        logger.info(
+            "[Startup] Food model load completed elapsed_ms=%.2f",
+            (time.perf_counter() - load_started) * 1000,
+        )
+
+        warmup_started = time.perf_counter()
+        try:
+            classifier.predict(Image.new("RGB", (224, 224)), request_id="startup-warmup")
+            logger.info(
+                "[Startup] Food model warm-up completed elapsed_ms=%.2f",
+                (time.perf_counter() - warmup_started) * 1000,
+            )
+        except Exception:
+            logger.exception(
+                "[Startup] Food model warm-up failed elapsed_ms=%.2f",
+                (time.perf_counter() - warmup_started) * 1000,
+            )
+    finally:
+        try:
+            import resource
+        except ImportError:
+            logger.warning("[Startup] Process peak memory is unavailable on this platform.")
+        else:
+            usage = resource.getrusage(resource.RUSAGE_SELF)
+            logger.info("[Startup] Process peak memory ru_maxrss=%s", usage.ru_maxrss)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
+    threading.Thread(
+        target=_preload_food_classifier,
+        name="food-model-preload",
+        daemon=True,
+    ).start()
     try:
         from .database.db import init_db
         init_db()

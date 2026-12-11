@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Routes, Route } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import Navbar from './components/Navbar'
@@ -6,7 +7,13 @@ import Home from './components/Home'
 import FoodUpload from './components/FoodUpload'
 import Dashboard from './components/Dashboard'
 
+const apiBaseUrl = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
+
 export default function App() {
+  useEffect(() => {
+    fetch(`${apiBaseUrl}/health`).catch(() => {})
+  }, [])
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', background: 'var(--bg-primary)' }}>
       <Navbar />

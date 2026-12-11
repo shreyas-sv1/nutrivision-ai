@@ -27,6 +27,7 @@ export default function FoodUpload() {
   const [activeTab,    setActiveTab]    = useState('single')
   const [analysisTime, setAnalysisTime] = useState(null)
   const [dragOver,     setDragOver]     = useState(false)
+  const [showWakingMessage, setShowWakingMessage] = useState(false)
   const analysisInProgress = useRef(false)
 
   const selectImage = useCallback((selectedFile) => {
@@ -87,7 +88,9 @@ export default function FoodUpload() {
     setResult(null)
     setTopK(null)
     setAnalysisTime(null)
+    setShowWakingMessage(false)
     const startedAt = performance.now()
+    const wakingMessageTimer = window.setTimeout(() => setShowWakingMessage(true), 5000)
     console.info('[FoodUpload] Analysis started', {
       imageBytes: file.size,
       imageType: file.type,
@@ -129,6 +132,8 @@ export default function FoodUpload() {
       console.error('[FoodUpload] Analysis failed', err)
       toast.error(getFoodAnalysisErrorMessage(err))
     } finally {
+      window.clearTimeout(wakingMessageTimer)
+      setShowWakingMessage(false)
       analysisInProgress.current = false
       setLoading(false)
     }
@@ -205,6 +210,7 @@ export default function FoodUpload() {
                       <div style={{textAlign:'center'}}>
                         <p style={{color:'#00d4ff', fontSize:'0.9rem', ...S.mono, marginBottom:'2px'}}>Running Inference</p>
                         <p style={{color:'#475569', fontSize:'0.75rem', ...S.mono}}>EfficientNet-B0 · 101 classes</p>
+                        {showWakingMessage && <p style={{color:'#94a3b8', fontSize:'0.75rem', marginTop:'0.5rem'}}>The server is waking up, this can take up to a minute.</p>}
                       </div>
                     </div>
                   )}

@@ -1,14 +1,27 @@
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends
 from PIL import Image
 import io
+import threading
 from sqlalchemy.orm import Session
 from ..services.bodyfat_service import BodyFatService
 from ..database.db import get_db, BodyFatPrediction
 
 router = APIRouter(prefix="/api", tags=["bodyfat"])
 
-# Initialize bodyfat service at module level
-bodyfat_service = BodyFatService()
+_bodyfat_service = None
+_bodyfat_service_lock = threading.Lock()
+
+
+def get_bodyfat_service():
+    global _bodyfat_service
+    if _bodyfat_service is not None:
+        return _bodyfat_service
+
+    with _bodyfat_service_lock:
+        if _bodyfat_service is None:
+            _bodyfat_service = BodyFatService()
+        return _bodyfat_service
+
 
 @router.post("/predict-bodyfat")
 async def predict_bodyfat(
@@ -40,7 +53,7 @@ async def predict_bodyfat(
 
     try:
         # Get predictions
-        result = bodyfat_service.predict_bodyfat(
+        result = get_bodyfat_service().predict_bodyfat(
             images=images,
             weight_kg=weight_kg,
             height_cm=height_cm,

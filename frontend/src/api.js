@@ -1,12 +1,18 @@
 import axios from 'axios'
 
 const apiBaseUrl = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
-const FOOD_ANALYSIS_TIMEOUT_MS = 45000
+const FOOD_ANALYSIS_TIMEOUT_MS = 90000
 
 const api = axios.create({
   baseURL: `${apiBaseUrl}/api`,
   timeout: 120000,
 })
+
+const isRetryableFoodAnalysisError = (error) => {
+  if (error.response?.status === 503) return true
+  if (['ECONNABORTED', 'ETIMEDOUT', 'ERR_NETWORK'].includes(error.code)) return true
+  return error.isAxiosError && !error.response
+}
 
 const postFoodImage = async (endpoint, imageFile, params) => {
   const formData = new FormData()
@@ -18,27 +24,34 @@ const postFoodImage = async (endpoint, imageFile, params) => {
     imageType: imageFile.type,
   })
 
-  try {
-    const response = await api.post(endpoint, formData, {
-      params,
-      timeout: FOOD_ANALYSIS_TIMEOUT_MS,
-    })
-    console.info('[FoodAPI] Response received', {
-      endpoint,
-      status: response.status,
-      elapsedMs: Number((performance.now() - startedAt).toFixed(2)),
-      requestId: response.headers['x-request-id'],
-    })
-    return response.data
-  } catch (error) {
-    console.error('[FoodAPI] Request failed', {
-      endpoint,
-      elapsedMs: Number((performance.now() - startedAt).toFixed(2)),
-      status: error.response?.status,
-      code: error.code,
-      requestId: error.response?.headers?.['x-request-id'],
-    })
-    throw error
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await api.post(endpoint, formData, {
+        params,
+        timeout: FOOD_ANALYSIS_TIMEOUT_MS,
+      })
+      console.info('[FoodAPI] Response received', {
+        endpoint,
+        status: response.status,
+        elapsedMs: Number((performance.now() - startedAt).toFixed(2)),
+        requestId: response.headers['x-request-id'],
+      })
+      return response.data
+    } catch (error) {
+      console.error('[FoodAPI] Request failed', {
+        endpoint,
+        attempt: attempt + 1,
+        elapsedMs: Number((performance.now() - startedAt).toFixed(2)),
+        status: error.response?.status,
+        code: error.code,
+        requestId: error.response?.headers?.['x-request-id'],
+      })
+      if (attempt === 0 && isRetryableFoodAnalysisError(error)) {
+        await new Promise((resolve) => setTimeout(resolve, 3000))
+        continue
+      }
+      throw error
+    }
   }
 }
 
