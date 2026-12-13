@@ -16,7 +16,8 @@ class Settings(BaseSettings):
 
     @property
     def origins_list(self) -> List[str]:
-        return [origin.strip() for origin in self.allowed_origins.split(",")]
+        origins = (origin.strip().rstrip("/") for origin in self.allowed_origins.split(","))
+        return [origin for origin in origins if origin]
 
     class Config:
         env_file = ".env"
